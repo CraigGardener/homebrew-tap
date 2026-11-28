@@ -1,0 +1,43 @@
+name: tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TAP: craiggardener/tap
+
+jobs:
+  audit:
+    runs-on: macos-latest
+    steps:
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@main
+
+      - name: Trust this tap
+        run: brew trust --tap "$TAP"
+
+      - name: Style
+        run: brew style "$TAP"
+
+      - name: Audit casks
+        run: brew audit --cask --online --tap "$TAP"
+
+      - name: Verify downloads for both architectures
+        run: |
+          for file in "$(brew --repo "$TAP")"/Casks/*.rb; do
+            [ -e "$file" ] || continue
+            cask="$TAP/$(basename "$file" .rb)"
+            for arch in arm intel; do
+              brew fetch --cask --arch="$arch" "$cask"
+            done
+          done

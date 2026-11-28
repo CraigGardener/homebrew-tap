@@ -1,0 +1,82 @@
+version: '3'
+
+# brew audit, fetch and livecheck only load casks by name from the tapped
+# clone. These tasks copy this working tree's casks into that clone for the
+# run and restore it afterwards, so uncommitted edits are what get checked.
+
+vars:
+  TAP: craiggardener/tap
+  TAP_DIR:
+    sh: brew --repo craiggardener/tap
+
+tasks:
+  default:
+    desc: List the available tasks
+    silent: true
+    cmds:
+      - task --list
+
+  style:
+    desc: Run brew style on the casks in this working tree
+    cmds:
+      - brew style Casks
+
+  audit:
+    desc: "Audit casks online (CASK=<token> for one, NEW=true for new-cask checks)"
+    cmds:
+      - task: _overlay
+      - defer: { task: _restore }
+      - >-
+        brew audit --cask --online {{if eq .NEW "true"}}--new{{end}}
+        {{if .CASK}}{{.TAP}}/{{.CASK}}{{else}}--tap {{.TAP}}{{end}}
+
+  fetch:
+    desc: "Download each cask for Apple silicon and Intel and verify checksums (CASK=<token> for one)"
+    cmds:
+      - task: _overlay
+      - defer: { task: _restore }
+      - |
+        set -eu
+        casks="{{.CASK}}"
+        if [ -z "$casks" ]; then
+          for file in Casks/*.rb; do
+            if [ -e "$file" ]; then casks="$casks $(basename "$file" .rb)"; fi
+          done
+        fi
+        for cask in $casks; do
+          for arch in arm intel; do
+            brew fetch --cask --arch="$arch" "{{.TAP}}/$cask"
+          done
+        done
+
+  livecheck:
+    desc: Check upstream for newer versions of every cask
+    cmds:
+      - task: _overlay
+      - defer: { task: _restore }
+      - brew livecheck --cask --tap {{.TAP}}
+
+  check:
+    desc: Run style, audit and fetch
+    cmds:
+      - task: style
+      - task: audit
+      - task: fetch
+
+  _overlay:
+    internal: true
+    silent: true
+    preconditions:
+      - sh: test -d "{{.TAP_DIR}}/.git"
+        msg: "Tap {{.TAP}} is not installed. Run: brew tap {{.TAP}}"
+      - sh: test -z "$(git -C "{{.TAP_DIR}}" status --porcelain)"
+        msg: "{{.TAP_DIR}} has its own changes. Resolve them before running this task."
+    cmds:
+      - rsync -a --delete Casks/ "{{.TAP_DIR}}/Casks/"
+
+  _restore:
+    internal: true
+    silent: true
+    cmds:
+      - git -C "{{.TAP_DIR}}" checkout --quiet -- .
+      - git -C "{{.TAP_DIR}}" clean -fdq -- Casks
