@@ -16,6 +16,7 @@ Homebrew only loads casks from third-party taps you have trusted. To trust a sin
 
 | Cask | App | Notes |
 | --- | --- | --- |
+| [`stablyai-orca`](Casks/stablyai-orca.rb) | [Orca](https://orca.dev/) by Stably AI | Apple silicon and Intel. The app updates itself. Installs the `orca` command. The token has a vendor prefix because `orca` in homebrew/cask is Plotly's chart tool. |
 
 ## Maintaining
 
